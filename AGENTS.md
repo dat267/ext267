@@ -4,23 +4,23 @@
 
 ### Main Technologies
 
-- **Platform**: Browser WebExtension (Manifest V3 compatible).
+- **Platform**: Firefox WebExtension (Manifest V3). `manifest.json` declares `background.scripts` and `browser_specific_settings.gecko`, and has no `background.service_worker`, so Chrome cannot load it as shipped.
 - **Languages**: Plain JavaScript, CSS3 (Modern Firefox-inspired theme).
-- **Tooling**: `web-ext` for building, linting, and packaging. ESLint v9 flat config for code quality.
+- **Tooling**: `web-ext` for building, linting, and packaging. ESLint v10 flat config for code quality.
 - **Permissions**: `webRequest`, `storage`, `tabs`, `downloads`.
 
 ### Core Architecture
 
 - **Plugin-based Extensible Tools**: Each plugin registers itself dynamically in both popup and background scopes via a standard `registerPlugin` registry map. Plugins do not rely on shared scripts like `utils.js` or `background.js`.
-- **Dynamic Popup UI Selector**: The popup selector is built dynamically in [popup.js](file:///home/dat/repos/ext267/popup.js) by mapping registered plugin metadata from the global map.
-- **Decoupled Plugin Execution**: Plugins run as completely self-contained entities. If a plugin requires background listeners (such as downloads interception via webRequest APIs) or utility helpers (like shell escaping), all that logic resides inside the plugin file itself (e.g. [cliget.js](file:///home/dat/repos/ext267/plugins/cliget.js)), isolated behind the `_isBackground` guard. Each plugin file defines its own `ext` at file scope and does not rely on shared globals from other scripts.
+- **Dynamic Popup UI Selector**: The popup selector is built dynamically in [popup.js](./popup.js) by mapping registered plugin metadata from the global map.
+- **Decoupled Plugin Execution**: Plugins run as completely self-contained entities. If a plugin requires background listeners (such as downloads interception via webRequest APIs) or utility helpers (like shell escaping), all that logic resides inside the plugin file itself (e.g. [cliget.js](./plugins/cliget.js)), isolated behind the `_isBackground` guard. Each plugin file defines its own `ext` at file scope and does not rely on shared globals from other scripts.
 - **Self-Contained Dynamic Interfaces**: Each plugin panel dynamically registers and builds its own layout. If it uses custom rendering (via the `render(panel, context)` hook), it draws all forms, picker select lists, options inputs, output textareas, and buttons locally.
 
 ### Plugins
 
 | Plugin                                                       | Type                  | Purpose                                                                           |
 | ------------------------------------------------------------ | --------------------- | --------------------------------------------------------------------------------- |
-| [cliget.js](file:///home/dat/repos/ext267/plugins/cliget.js) | Download-intercepting | Intercepts main_frame/sub_frame downloads and generates curl/wget/aria2c commands |
+| [cliget.js](./plugins/cliget.js) | Download-intercepting | Intercepts main_frame/sub_frame downloads and generates curl/wget/aria2c commands |
 
 ---
 
@@ -42,11 +42,11 @@ To maintain extension performance, stability, and compatibility on both desktop 
 ### 3. Memory Leak Protection (FIFO Map Eviction)
 
 - **Why**: The background map stores pending request details. If network requests are aborted or never complete, this Map can grow unboundedly.
-- **Standard**: Implement a FIFO eviction limit on pending request Maps:
+- **Standard**: Implement a FIFO eviction limit on pending request Maps. cliget uses 150 in `DownloadStore.track`:
   ```js
-  if (pendingRequests.size > 200) {
-    const oldestKey = pendingRequests.keys().next().value;
-    pendingRequests.delete(oldestKey);
+  if (this.pending.size > 150) {
+    const oldestKey = this.pending.keys().next().value;
+    this.pending.delete(oldestKey);
   }
   ```
 
@@ -89,6 +89,8 @@ To maintain extension performance, stability, and compatibility on both desktop 
   });
   ```
 
+  Start from [plugin-template.js](./plugins/plugin-template.js) (excluded from the build). It documents the two wiring steps the registry does not cover: add the file to `manifest.json` → `background.scripts`, and add a `<script>` tag in `popup.html` before `popup.js`.
+
   **B. Standalone webapp plugin** (no background guard needed):
 
   ```js
@@ -110,7 +112,7 @@ To maintain extension performance, stability, and compatibility on both desktop 
 
 ## Design and Styling System
 
-All styling resides in [popup.css](file:///home/dat/repos/ext267/popup.css) using CSS variable design tokens.
+All styling resides in [popup.css](./popup.css) using CSS variable design tokens.
 
 ### Outlined Buttons Conventions
 
@@ -122,7 +124,7 @@ All styling resides in [popup.css](file:///home/dat/repos/ext267/popup.css) usin
 
 ### CSS Animations
 
-- Add animations in [popup.css](file:///home/dat/repos/ext267/popup.css) as `@keyframes` blocks. Use dedicated utility classes rather than inline animation styles.
+- Add animations in [popup.css](./popup.css) as `@keyframes` blocks. Use dedicated utility classes rather than inline animation styles.
 
 ---
 
@@ -133,7 +135,7 @@ All styling resides in [popup.css](file:///home/dat/repos/ext267/popup.css) usin
   ```js
   const ext = typeof browser !== "undefined" ? browser : chrome;
   ```
-- **Unicode / CJK Support**: Prevent mojibake in filename extraction. Content-Disposition headers with non-Latin characters must be parsed using the `decodeHeaderValue` helper defined inside [cliget.js](file:///home/dat/repos/ext267/plugins/cliget.js):
+- **Unicode / CJK Support**: Prevent mojibake in filename extraction. Content-Disposition headers with non-Latin characters must be parsed using the `decodeHeaderValue` helper defined inside [cliget.js](./plugins/cliget.js):
   ```js
   function decodeHeaderValue(str) { ... }
   ```
@@ -143,8 +145,8 @@ All styling resides in [popup.css](file:///home/dat/repos/ext267/popup.css) usin
 
 ## Linting & Code Quality
 
-- **ESLint**: Uses ESLint v9 flat config ([eslint.config.mjs](file:///home/dat/repos/ext267/eslint.config.mjs)) with `eslint:recommended`, `eslint-plugin-prettier`, and custom rules (`no-shadow`, `prefer-arrow-callback`, `curly`). Node.js build scripts use `globals.node`; extension code uses `globals.browser` + `globals.webextensions`.
-- **Prettier**: Configured via [.prettierrc](file:///home/dat/repos/ext267/.prettierrc) and run as an ESLint rule.
+- **ESLint**: Uses ESLint v10 flat config ([eslint.config.mjs](./eslint.config.mjs)) with `eslint:recommended`, `eslint-plugin-prettier`, and custom rules (`no-shadow`, `prefer-arrow-callback`, `curly`). Node.js build scripts use `globals.node`; extension code uses `globals.browser` + `globals.webextensions`.
+- **Prettier**: Configured via [.prettierrc](./.prettierrc) and run as an ESLint rule.
 - **Empty catch blocks**: Use `catch { /* explain why */ }` (optional catch binding, ES2019+). Never use `catch (e) {}` with an empty body.
 
 ---
@@ -154,8 +156,10 @@ All styling resides in [popup.css](file:///home/dat/repos/ext267/popup.css) usin
 Verify changes by running the following tasks:
 
 - **Verify**: `npm run verify` (unit tests + web-ext lint + eslint).
-- **Development**: Run `npx web-ext run` to test changes inside Firefox.
-- **Build**: `npm run build` or `npm run package:xpi` to package the extension into `web-ext-artifacts/ext267.xpi`.
+- **Unit tests**: `npm test` runs `node --test`, which picks up `tests/*.test.js`. `tests/cliget-store.test.js` covers the background pipeline through an injected store.
+- **End-to-end**: `npm run test:e2e` needs Firefox and geckodriver (see "Testing (End-to-End)").
+- **Development**: `npm run dev` (alias for `npx web-ext run`) to test changes inside Firefox.
+- **Build**: `npm run build`, or its alias `npm run package:xpi`, packages into `web-ext-artifacts/ext267.xpi`. `build-package.js` temporarily replaces the manifest version with `<pkg.version>.<minutes since 2026-01-01>`, runs `web-ext build`, copies the zip to `ext267.xpi`, then restores `manifest.json`. The XPI version therefore differs from `package.json`, which AMO never sees (CI signs with `web-ext sign`, not this script).
 
 ---
 
@@ -196,7 +200,7 @@ endpoint. The following recipe was verified against the `cliget` plugin.
 ### Prerequisites
 
 - Firefox 154+ (or any version that supports `--marionette`).
-- [`geckodriver`](https://github.com/mozilla/geckodriver/releases) ≥ 0.36.0.
+- [`geckodriver`](https://github.com/mozilla/geckodriver/releases) ≥ 0.36.0. `tests/e2e/harness.mjs` starts it with `--binary=/usr/bin/firefox` and hardcodes that path: the `GECKODRIVER` env var overrides only the driver, so the Firefox binary must be installed at `/usr/bin/firefox`.
 - KDE / GNOME / Xvfb display (Wayland or X11 — Marionette screenshots work on
   both). The `--allow-system-access` flag unlocks the Marionette **chrome
   context** which is required to `loadURI()` an extension page.
@@ -237,7 +241,8 @@ from 80 % dev-only cruft to runtime-only, the build ignores test files, build
 scripts, config files, and documentation (see `webExt.ignoreFiles` in
 `package.json`). Lint (`web-ext lint`) and the CI `sign` step also honour
 the same ignore list, so the test-scratch files in `tests/` never pollute the
-linter output.
+linter output. The globs are `dir/**` patterns, so the zip still carries
+zero-byte `tests/` and `tools/` directory entries.
 
 ---
 
@@ -258,12 +263,12 @@ For the pipeline to work, configure the following **Repository Secrets** in your
    - **Tag Pushes**: Runs automatically when a tag matching `v*` is pushed. Submits to the **unlisted** channel for self-distribution.
    - **Manual Dispatch**: Can be triggered manually from the GitHub Actions tab. Allows selecting between **listed** (AMO store release) and **unlisted** (self-distribution package) channels.
 2. **Execution Steps**:
-   - Checks out the repository.
-   - Installs Node.js dependencies (`npm ci`).
-   - Runs the webextension linter (`npm run lint`).
-   - Calls `npx web-ext sign` to package, upload, and submit/sign the extension.
+   - Checks out the repository and installs Node.js 20 dependencies (`npm ci`).
+   - Runs the webextension linter (`npm run lint`), the unit tests (`npm test`), and `npx eslint .` as separate steps.
+   - Runs `node tools/amo-version-check.js --channel "$CHANNEL"`.
+   - Calls `npx web-ext sign` with `--amo-metadata amo-metadata.json` to package, upload, and submit/sign the extension. If either AMO secret is unset, this step emits a warning and exits 0 instead of failing.
    - For the `listed` channel, it passes `--approval-timeout 0` so the pipeline finishes immediately after a successful upload rather than hanging for manual review.
-   - Uploads built artifact packages to the run summary.
+   - Uploads `web-ext-artifacts/` as the `ext267-amo-artifacts` workflow artifact.
 
 ### Android Installation
 
